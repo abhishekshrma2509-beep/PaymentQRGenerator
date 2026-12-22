@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Branded UPI QR Studio</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+<style>
+:root{--navy:#10233f;--green:#087f63;--muted:#68778b;--line:#dce4ed;--bg:#f2f5f9}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:Inter,Arial,sans-serif;color:var(--navy);padding:24px}
+.app{max-width:980px;margin:auto}
+.header{margin-bottom:22px}
+.kicker{font-size:12px;font-weight:800;letter-spacing:2px;color:var(--green);text-transform:uppercase}
+h1{margin:8px 0;font-size:clamp(26px,4vw,36px)}
+.sub{color:var(--muted);margin:0;line-height:1.5}
+.layout{display:grid;grid-template-columns: minmax(0,1fr) minmax(300px,390px);gap:22px;align-items:start}
+.panel{background:white;border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:0 8px 24px #10233f08}
+.panel h2{font-size:18px;margin:0 0 18px}
+label{display:block;font-size:13px;font-weight:700;margin:15px 0 7px}
+input{width:100%;padding:13px 14px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px;background:#fff;color:var(--navy)}
+input:focus{outline:2px solid #b4e3d5;border-color:var(--green)}
+.filebox{padding:12px;background:#f8fafc}
+.hint{font-size:12px;color:var(--muted);line-height:1.5;margin-top:7px}
+button{border:0;border-radius:11px;padding:14px 16px;font-size:14px;font-weight:800;cursor:pointer;width:100%;margin-top:18px}
+.primary{background:var(--green);color:white}
+.secondary{background:var(--navy);color:white}
+.preview{background:#e9eef5;padding:18px;border-radius:14px}
+#cardCanvas{display:block;width:100%;height:auto;border-radius:10px;box-shadow:0 12px 28px #10233f20}
+.status{font-size:12px;color:var(--muted);margin-top:12px;text-align:center}
+#error{color:#b42318;font-size:13px;margin-top:12px}
+#qrSource{position:fixed;left:-10000px;top:-10000px;width:600px;height:600px}
+@media(max-width:760px){body{padding:14px}.layout{grid-template-columns:1fr}.panel{padding:18px}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="header">
+    <div class="kicker">Payment design studio</div>
+    <h1>Branded UPI QR Generator</h1>
+    <p class="sub">Create a polished, share-ready payment card with your own logo and a fixed amount.</p>
+  </header>
+  <div class="layout">
+    <section class="panel">
+      <h2>Payment details</h2>
+      <label for="payee">Business / Receiver name</label>
+      <input id="payee" placeholder="e.g. Abhishek Sharma" maxlength="60">
+      <label for="upi">UPI ID</label>
+      <input id="upi" placeholder="yourname@bank" maxlength="100">
+      <label for="amount">Amount (₹)</label>
+      <input id="amount" type="number" min="1" step="0.01" placeholder="e.g. 1500">
+      <label for="note">Payment note (optional)</label>
+      <input id="note" placeholder="e.g. Website development advance" maxlength="80">
+      <label for="logo">Your logo (optional)</label>
+      <input id="logo" class="filebox" type="file" accept="image/png,image/jpeg,image/webp">
+      <div class="hint">Use a clear PNG/JPG logo. It will appear in a small white badge at the QR center. Keep it modest in size so the QR remains scannable.</div>
+      <button class="primary" id="generate">Generate branded QR card</button>
+      <div id="error"></div>
+    </section>
+    <section class="panel">
+      <h2>Live preview</h2>
+      <div class="preview"><canvas id="cardCanvas" width="900" height="1120"></canvas></div>
+      <button class="secondary" id="download">Download PNG image</button>
+      <div class="status">High-resolution card • PNG format • Ready to share</div>
+    </section>
+  </div>
+</div>
+<canvas id="qrSource" width="600" height="600"></canvas>
+<script>
+const $ = id => document.getElementById(id);
+const canvas = $("cardCanvas"), ctx = canvas.getContext("2d");
+let logoImage = null, generated = false, qrCanvas = $("qrSource");
+
+$("logo").addEventListener("change", () => {
+  const file = $("logo").files[0];
+  logoImage = null;
+  if (!file) return;
+  if (!file.type.startsWith("image/")) { $("error").textContent = "Please choose an image file."; return; }
+  const reader = new FileReader();
+  reader.onload = e => {
+    const img = new Image();
+    img.onload = () => { logoImage = img; if(generated) renderCard(); };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+});
+
+function roundedRect(c,x,y,w,h,r,fill){
+  c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r);
+  c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r);
+  c.arcTo(x,y,x+w,y,r); c.closePath(); c.fillStyle=fill; c.fill();
+}
+function drawText(text,x,y,size,color,weight="normal",align="center"){
+  ctx.font = `${weight} ${size}px Arial, sans-serif`;
+  ctx.fillStyle=color; ctx.textAlign=align; ctx.fillText(text,x,y);
+}
+function renderCard(qrImg){
+  ctx.clearRect(0,0,900,1120);
+  ctx.fillStyle="#ffffff";ctx.fillRect(0,0,900,1120);
+  // Header band
+  roundedRect(ctx,42,42,816,210,28,"#10233f");
+  ctx.fillStyle="#087f63";ctx.fillRect(42,42,10,210);
+  drawText("PAYMENT REQUEST",88,100,24,"#8fe0c5","bold","left");
+  drawText($("payee").value.trim() || "Payment Receiver",88,155,38,"#ffffff","bold","left");
+  drawText("Scan the QR code to pay securely via UPI",88,202,20,"#d7e1ed","normal","left");
+  // Amount
+  drawText("AMOUNT",450,315,19,"#68778b","bold");
+  drawText("₹"+Number($("amount").value).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}),450,380,56,"#10233f","bold");
+  // QR frame and image
+  roundedRect(ctx,215,425,470,470,30,"#f5f8fb");
+  roundedRect(ctx,235,445,430,430,22,"#ffffff");
+  ctx.drawImage(qrImg,255,465,390,390);
+  // Center logo badge (small, high error correction QR)
+  if(logoImage){
+    roundedRect(ctx,402,612,96,96,18,"#ffffff");
+    const max=68, ratio=Math.min(max/logoImage.width,max/logoImage.height,1);
+    const w=logoImage.width*ratio,h=logoImage.height*ratio;
+    ctx.drawImage(logoImage,450-w/2,660-h/2,w,h);
+  }
+  drawText("UPI ID: "+$("upi").value.trim(),450,945,22,"#10233f","bold");
+  const note=$("note").value.trim();
+  if(note) drawText(note.length>55?note.slice(0,52)+"…":note,450,985,18,"#68778b");
+  roundedRect(ctx,165,1020,570,56,28,"#e6f5ef");
+  drawText("Open any UPI app • Scan • Verify • Pay",450,1056,19,"#087f63","bold");
+}
+function generate(){
+  $("error").textContent="";
+  const name=$("payee").value.trim(), upi=$("upi").value.trim(), amount=Number($("amount").value);
+  if(!upi || !/^[^@\\s]+@[^@\\s]+$/.test(upi)){ $("error").textContent="Please enter a valid UPI ID (example@bank).";return; }
+  if(!Number.isFinite(amount)||amount<=0){$("error").textContent="Enter a valid amount greater than zero.";return;}
+  if(!window.QRious){$("error").textContent="QR library failed to load. Check internet and reopen this page.";return;}
+  const p=new URLSearchParams({pa:upi,pn:name||"Payment Receiver",am:amount.toFixed(2),cu:"INR"});
+  if($("note").value.trim())p.set("tn",$("note").value.trim());
+  try {
+    new QRious({element:qrCanvas,value:"upi://pay?"+p.toString(),size:600,level:"H",padding:36,foreground:"#000000",background:"#ffffff"});
+    generated=true;
+    renderCard(qrCanvas);
+  } catch(e) {
+    generated=false;
+    $("error").textContent="QR generation failed. Please check details and try again.";
+  }
+}
+$("generate").addEventListener("click",generate);
+$("download").addEventListener("click",()=>{
+  if(!generated){$("error").textContent="Generate the QR card first.";return;}
+  try {
+    canvas.toBlob(blob=>{
+      if(!blob){openImageFallback();return;}
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement("a");
+      a.href=url;a.download="Branded-UPI-Payment-QR.png";
+      document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1500);
+    },"image/png");
+  } catch(e){openImageFallback();}
+});
+function openImageFallback(){
+  try{
+    const data=canvas.toDataURL("image/png");
+    const win=window.open();
+    if(win)win.document.write('<title>Save Payment QR</title><img style="max-width:100%;height:auto" src="'+data+'"><p>Press and hold the image, then choose Save Image.</p>');
+    else $("error").textContent="Popup blocked. Allow popups or press and hold the preview image to save.";
+  }catch(e){$("error").textContent="Image export failed. Open this HTML directly in Safari or Chrome.";}
+}
+// Initial professional placeholder preview
+ctx.fillStyle="#fff";ctx.fillRect(0,0,900,1120);
+drawText("YOUR BRANDED UPI QR CARD",450,500,32,"#10233f","bold");
+drawText("Enter payment details and generate your card",450,555,20,"#68778b");
+</script>
+</body>
+</html>
