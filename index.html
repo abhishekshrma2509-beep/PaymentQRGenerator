@@ -117,7 +117,7 @@ function renderCard(qrImg){
     const w=logoImage.width*ratio,h=logoImage.height*ratio;
     ctx.drawImage(logoImage,450-w/2,660-h/2,w,h);
   }
-  drawText("UPI ID: "+$("upi").value.trim(),450,945,22,"#10233f","bold");
+  
   const note=$("note").value.trim();
   if(note) drawText(note.length>55?note.slice(0,52)+"…":note,450,985,18,"#68778b");
   roundedRect(ctx,165,1020,570,56,28,"#e6f5ef");
